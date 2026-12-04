@@ -87,9 +87,10 @@ The endpoint is an unauthenticated relay into a personal Telegram chat, so it is
 - Bean validation with per-field messages the frontend renders inline.
 - A `website` honeypot. Real users never fill it; submissions that do get a normal `200` and are
   silently discarded, so bots get no signal.
-- A per-IP hourly token bucket. Railway terminates TLS upstream, so the key is `X-Real-IP`, else the
-  right-most `X-Forwarded-For` entry (the one Railway's proxy appends; entries to its left are
-  client supplied and spoofable), else the socket address.
+- A per-IP hourly token bucket. Caddy terminates TLS upstream and sets `X-Real-IP` to the client
+  address it resolved through Cloudflare, so the key is `X-Real-IP`, else the right-most
+  `X-Forwarded-For` entry (the one the nearest proxy appends; entries to its left are client
+  supplied and spoofable), else the socket address.
 - Control characters stripped and long blank runs collapsed before formatting for Telegram.
 
 Rate limit buckets are in memory, in a Caffeine cache capped at 10,000 clients with buckets dropped
@@ -105,5 +106,24 @@ and a deployed instance (see the configuration table) refuses to start with it.
 
 ## Deploying
 
-Pushing to `main` runs `.github/workflows/maven-publish.yml`, which builds, runs the test suite, and
-deploys to Railway using the `RAILWAY_TOKEN` secret. A failing test blocks the deploy.
+The service runs on the Dondoo Homes VPS as the `portfolio-api` container, behind that box's Caddy at
+`https://portfolio-api.dondoohomes.com`. The container, its Caddy site and its rollout are defined in
+the `10krhinooo/dondooHomes` repository (`deploy/vm/`), because that repository owns the box.
+
+Pushing to `main` runs `.github/workflows/deploy.yml`:
+
+1. runs the test suite, which blocks everything after it on failure;
+2. builds the `Dockerfile` and pushes `ghcr.io/10krhinooo/portfolio-be` tagged with the commit SHA
+   and `latest`;
+3. triggers dondooHomes' `Deploy to VM` workflow with `component=portfolio`, which pulls that tag,
+   restarts the container and rolls back if it does not come up healthy.
+
+Step 3 needs a `DONDOO_DEPLOY_TOKEN` secret: a fine-grained token with Actions read and write on
+`10krhinooo/dondooHomes` only. Without it the image is still published, and the rollout can be run
+by hand from dondooHomes' Actions tab.
+
+Secrets (`ANALYTICS_SALT`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GITHUB_TOKEN`, `ADMIN_API_KEY`)
+live in `/opt/dondoo/portfolio.env` on the VPS. The H2 database is on the `portfolio_data` volume.
+
+Pull requests build the image without pushing it, so a broken `Dockerfile` fails review rather than
+the deploy.
