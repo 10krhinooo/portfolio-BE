@@ -1,9 +1,11 @@
 package com.kimangaVictor.service;
 
+import com.kimangaVictor.config.CacheConfig;
 import com.kimangaVictor.domain.*;
 import com.kimangaVictor.dto.response.*;
 import com.kimangaVictor.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,11 @@ public class ContentService {
     private final SkillGroupRepository skillGroupRepository;
     private final CertificationRepository certificationRepository;
 
+    /**
+     * Content only changes when {@link ContentSeeder} runs at boot, so the assembled response is
+     * cached until the seeder evicts it.
+     */
+    @Cacheable(CacheConfig.CONTENT_CACHE)
     public ContentResponse content() {
         return new ContentResponse(
                 profile(), stats(), projects(), experience(), skills(), certifications());

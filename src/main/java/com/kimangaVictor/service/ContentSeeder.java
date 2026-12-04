@@ -2,6 +2,7 @@ package com.kimangaVictor.service;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.kimangaVictor.config.CacheConfig;
 import com.kimangaVictor.config.PortfolioProperties;
 import com.kimangaVictor.domain.*;
 import com.kimangaVictor.repository.*;
@@ -10,9 +11,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.cache.CacheManager;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -36,6 +40,7 @@ public class ContentSeeder implements ApplicationRunner {
 
     private final PortfolioProperties properties;
     private final JsonMapper jsonMapper;
+    private final CacheManager cacheManager;
     private final ProfileRepository profileRepository;
     private final StatRepository statRepository;
     private final ProjectRepository projectRepository;
@@ -68,9 +73,27 @@ public class ContentSeeder implements ApplicationRunner {
         seedSkills(root.path("skills"));
         seedCertifications(root.path("certifications"));
 
+        evictContentCacheAfterCommit();
+
         log.info("Seeded content: {} projects, {} experience entries, {} skill groups, {} certifications",
                 projectRepository.count(), experienceRepository.count(),
                 skillGroupRepository.count(), certificationRepository.count());
+    }
+
+    /**
+     * The HTTP server is already accepting requests while runners execute, so a read could cache the
+     * pre-seed content. Evicting after commit, not before, guarantees the next read sees the new rows.
+     */
+    private void evictContentCacheAfterCommit() {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                var cache = cacheManager.getCache(CacheConfig.CONTENT_CACHE);
+                if (cache != null) {
+                    cache.clear();
+                }
+            }
+        });
     }
 
     private void seedProfile(JsonNode node) {

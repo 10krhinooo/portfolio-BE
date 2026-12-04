@@ -8,9 +8,12 @@ import com.kimangaVictor.dto.response.GithubStatsResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,6 +33,8 @@ public class GithubService {
 
     private static final Logger log = LoggerFactory.getLogger(GithubService.class);
     private static final String API_ROOT = "https://api.github.com";
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
 
     private final PortfolioProperties properties;
     private final RestClient restClient;
@@ -41,7 +46,13 @@ public class GithubService {
         // RestClient.builder() rather than an injected RestClient.Builder: Boot 4 only
         // auto-configures that bean when an HTTP client starter is present, and this is the one
         // outbound call in the app.
+        // Explicit timeouts so a hung GitHub connection falls through to stale data quickly instead
+        // of pinning a request thread. The JDK HttpClient needs no extra dependency.
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
+        requestFactory.setReadTimeout(READ_TIMEOUT);
         RestClient.Builder configured = RestClient.builder()
+                .requestFactory(requestFactory)
                 .baseUrl(API_ROOT)
                 .defaultHeader("Accept", "application/vnd.github+json")
                 .defaultHeader("X-GitHub-Api-Version", "2022-11-28");

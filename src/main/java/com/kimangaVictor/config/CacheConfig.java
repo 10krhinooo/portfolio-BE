@@ -16,9 +16,12 @@ public class CacheConfig {
     /** Cache holding the proxied GitHub repo list. */
     public static final String GITHUB_CACHE = "github";
 
+    /** Cache holding the assembled {@code /api/content} response. Evicted by the seeder. */
+    public static final String CONTENT_CACHE = "content";
+
     @Bean
     public CacheManager cacheManager() {
-        CaffeineCacheManager manager = new CaffeineCacheManager(GITHUB_CACHE);
+        CaffeineCacheManager manager = new CaffeineCacheManager(GITHUB_CACHE, CONTENT_CACHE);
         manager.setCaffeine(Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofHours(1))
                 .maximumSize(32));
